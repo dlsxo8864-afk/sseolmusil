@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<title>썰무실 익명 대화 — 회사에선 말 못 한 썰 접수</title>
+<meta name="description" content="회사에선 말 못 한 썰, 여기선 말해도 돼요. 이름은 빼고 들려주시면 썰무실이 각색해 영상으로 만듭니다.">
+<meta name="theme-color" content="#14161C">
+<meta property="og:type" content="website">
+<meta property="og:title" content="썰무실 · 익명 사연 접수">
+<meta property="og:description" content="회사에선 말 못 한 썰, 여기선 말해도 돼요. 이름·회사는 빼고, 연락처는 받지 않아요.">
+<meta property="og:image" content="https://dlsxo8864-afk.github.io/sseolmusil/img/og.png">
+<meta property="og:url" content="https://dlsxo8864-afk.github.io/sseolmusil/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/plate.png">
+<link rel="preconnect" href="https://cdn.jsdelivr.net">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css">
+<link rel="stylesheet" href="css/style.css?v=1">
+</head>
+<body>
+<div class="room" aria-hidden="true"></div>
+<div class="app" id="app">
+  <header class="bar">
+    <a class="plate" href="https://www.youtube.com/@sseolmusil" target="_blank" rel="noopener" aria-label="썰무실 유튜브">
+      <b><i>썰</i>무실</b><small>SSEOL OFFICE</small>
+    </a>
+    <div class="who">
+      <h1>썰무실 · 익명 대화</h1>
+      <p class="status"><span class="dot" aria-hidden="true"></span>퇴근 후에도 듣는 중</p>
+    </div>
+    <button class="restart" id="restart" type="button" hidden>처음부터</button>
+  </header>
+
+  <main class="chat" id="chat" aria-live="polite" aria-label="대화"></main>
+
+  <form class="composer" id="composer" autocomplete="off">
+    <label class="sr" for="say" id="say-label">메시지</label>
+    <textarea id="say" rows="1" maxlength="2000" placeholder="한 줄로 적어 주세요" enterkeyhint="send"></textarea>
+    <span class="count" id="count" hidden></span>
+    <button class="send" id="send" type="submit" aria-label="보내기">
+      <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </button>
+  </form>
+  <input class="hp" id="hp" tabindex="-1" autocomplete="off" aria-hidden="true">
+</div>
+
+<footer class="foot">
+  <p>받는 것: 한 줄 제목 · 분류 · 사연 · 닉네임(선택). 연락처는 받지 않습니다.</p>
+  <p>영상으로 만들 때는 사람과 회사를 알아볼 수 없게 바꿔 각색합니다.</p>
+  <p class="links"><a href="https://www.youtube.com/@sseolmusil" target="_blank" rel="noopener">유튜브 @sseolmusil</a> · <a href="https://www.instagram.com/sseolmusil/" target="_blank" rel="noopener">인스타그램 @sseolmusil</a></p>
+</footer>
+
+<script type="module" src="js/app.js?v=1"></script>
+</body>
+</html>
