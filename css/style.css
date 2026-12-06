@@ -128,3 +128,18 @@ a{color:inherit}
 .card .perr{margin:6px 0 0;font-size:12.5px;font-weight:700;color:#FF8A7E}
 .card .perr:empty{display:none}
 .foot a{color:inherit}
+
+/* 12-06 Netlify 무료 등급 배지(오른쪽 아래 고정 197×64, 끌 수 없음 — API 422)가 휴대폰에서 입력줄·보내기를 덮음
+   → 휴대폰에서만 입력줄 아래 64px 띠를 두어 배지가 띠 오른쪽에 오게 하고, 왼쪽엔 처리방침 링크. PC 는 창이 가운데라 안 겹침 */
+.legal-strip{display:none}
+@media (max-width:599px){
+  .composer{padding-bottom:10px}
+  .legal-strip{display:flex;align-items:center;flex:0 0 auto;height:calc(64px + env(safe-area-inset-bottom));margin:0;padding:0 16px env(safe-area-inset-bottom);background:var(--bar);font-size:12px}
+  .legal-strip a{color:var(--muted)}
+}
+
+/* 12-06 대화 시작 전 동의 카드(만 14세·AI 전송·개인정보) */
+.card.gate .g-ai{margin:0 0 8px;font-size:13px;line-height:1.55;color:var(--ink)}
+.card.gate .g-ai strong{color:var(--yellow)}
+.card.gate[aria-disabled=true] .go{opacity:.55;cursor:default;background:#3A4050;color:var(--ink)}
+.card .consent .use a{color:var(--yellow)}

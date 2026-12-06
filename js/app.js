@@ -21,6 +21,9 @@ const REACT = ["헉, 진짜요?", "어머…", "와, 그건 못 참죠.", "그�
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
 const $ = (id) => document.getElementById(id);
 const chat = $("chat"), say = $("say"), send = $("send"), composer = $("composer"), count = $("count");
+// 12-06 법 점검 보완: 만 14세 이상 확인과 AI(구글 Gemini) 전송·개인정보 수집·이용 동의는 대화 시작 전에 받는다(첫 메시지부터 서버→Gemini 로 가므로).
+// 영상 각색 동의는 지금처럼 대화 끝에서. 같은 페이지 안에서 '처음부터'를 눌러도 다시 묻지 않는다.
+let consented = false;
 const pad = (n) => String(n).padStart(4, "0");
 const sleep = (ms) => new Promise((r) => setTimeout(r, REDUCED ? Math.min(ms, 120) : ms));
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -224,6 +227,7 @@ async function sendChat(raw) {
   try {
     res = await call({
       r: "chat",
+      consent: consented,
       cid,
       hp: $("hp").value,
       editing,
@@ -409,15 +413,7 @@ function renderCard(my) {
     <div><dt>사연</dt><dd><details class="full"><summary>사연 보기 · ${S.story.length}자</summary><p>${esc(S.story)}</p></details></dd><button type="button" class="fix" data-k="story">고치기</button></div>
     <div><dt>닉네임</dt><dd>${esc(S.nick || "익명")}</dd><button type="button" class="fix" data-k="nick">고치기</button></div></dl>
     <div class="consent">
-      <p class="use">사연은 대가 없이, 사람·회사를 알아볼 수 없게 각색해 썰무실 영상과 홍보에 쓰일 수 있어요. 본인이 겪었거나 들은 이야기만 보내 주세요. 영상 공개 전에는 쓰지 말라고 요청할 수 있어요.</p>
-      <ul class="pnote" aria-label="개인정보 수집·이용 안내">
-        <li><b>수집</b> 한 줄 제목 · 분류 · 사연 · 닉네임(선택)</li>
-        <li><b>목적</b> 사연 검토와 영상 제작</li>
-        <li><b>보관</b> 접수일부터 1년(영상으로 만든 건 공개 기간 동안)</li>
-        <li>동의하지 않으면 보낼 수 없어요 · <a href="privacy.html" target="_blank" rel="noopener">개인정보 처리방침</a></li>
-      </ul>
-      <label class="pchk"><input type="checkbox" class="privacy"> <span>[필수] 만 14세 이상이며, 개인정보 수집·이용에 동의해요</span></label>
-      <p class="perr" role="alert"></p>
+      <p class="use">사연은 대가 없이, 사람·회사를 알아볼 수 없게 각색해 썰무실 영상과 홍보에 쓰일 수 있어요. 본인이 겪었거나 들은 이야기만 보내 주세요. 영상 공개 전에는 쓰지 말라고 요청할 수 있어요. · <a href="privacy.html" target="_blank" rel="noopener">개인정보 처리방침</a></p>
     </div>
     <button type="button" class="go">보내기</button>`,
     "card"
@@ -445,14 +441,7 @@ async function startEdit(field, my) {
 }
 
 async function submit(btn, card, my) {
-  // 12-06 법 점검: 개인정보 수집·이용 동의(만 14세 이상)를 각색 동의와 따로 받음
-  const pbox = card.querySelector("input.privacy"), perr = card.querySelector(".perr");
-  if (pbox && !pbox.checked) {
-    if (perr) perr.textContent = "개인정보 수집·이용 동의(만 14세 이상) 칸에 표시해 주세요.";
-    pbox.focus();
-    return;
-  }
-  if (perr) perr.textContent = "";
+  if (!consented) return; // 시작 전 동의 없이는 보낼 수 없음(화면상 도달 불가 — 방어)
   setMode("off");
   btn.disabled = true;
   btn.textContent = "보내는 중…";
@@ -470,7 +459,7 @@ async function submit(btn, card, my) {
       story: S.story,
       nick: S.nick || "",
       agree: true,
-      privacy: true,
+      privacy: consented,
       hp: $("hp").value,
       cid,
     });
@@ -565,9 +554,47 @@ async function start(first) {
       .catch(() => {});
   }
 
+  if (!consented && !await gate(my)) return;
   if (!await bot("회사에선 말 못 한 썰, 여기선 말해도 돼요.", my)) return;
   if (!await bot("어떤 일이었는지 <strong>한 줄로</strong> 먼저 들려주세요.\n예) 퇴근 5분 전에 팀장님이 회의를 잡았어요", my)) return;
   renderStep("title", my);
+}
+
+// 대화 시작 전 동의 카드 — 동의하기 전엔 입력창을 막아 첫 글도 서버·AI 로 가지 않게
+function gate(my) {
+  return new Promise((resolve) => {
+    setMode("off", "아래 안내에 동의하면 대화를 시작할 수 있어요");
+    const c = add(
+      `<h2>대화를 시작하기 전에</h2>
+      <p class="g-ai">답장은 <strong>AI(구글 Gemini)</strong>가 써요. 입력한 글은 답장을 만들기 위해 <strong>구글(미국)로 전송</strong>돼요.</p>
+      <ul class="pnote" aria-label="개인정보 수집·이용 안내">
+        <li><b>수집</b> 한 줄 제목 · 분류 · 사연 · 닉네임(선택), 대화 중 입력한 글</li>
+        <li><b>목적</b> 사연 검토와 영상 제작, AI 답장 생성</li>
+        <li><b>보관</b> 접수일부터 1년(영상으로 만든 건 공개 기간 동안), 대화 글은 시트에 저장 안 함</li>
+        <li>동의하지 않으면 대화를 시작할 수 없어요 · <a href="privacy.html" target="_blank" rel="noopener">개인정보 처리방침</a></li>
+      </ul>
+      <label class="pchk"><input type="checkbox" class="privacy"> <span>[필수] 만 14세 이상이며, AI 전송과 개인정보 수집·이용에 동의해요</span></label>
+      <p class="perr" role="alert"></p>
+      <button type="button" class="go">동의하고 시작하기</button>`,
+      "card gate"
+    );
+    const box = c.querySelector("input.privacy"), err = c.querySelector(".perr"), go = c.querySelector(".go");
+    box.addEventListener("change", () => { if (box.checked) err.textContent = ""; });
+    go.addEventListener("click", () => {
+      if (my !== run) return resolve(false);
+      if (!box.checked) {
+        err.textContent = "만 14세 이상·AI 전송·개인정보 동의 칸에 표시해 주세요.";
+        box.focus();
+        return;
+      }
+      consented = true;
+      c.setAttribute("aria-disabled", "true");
+      box.disabled = true;
+      go.disabled = true;
+      go.textContent = "동의했어요";
+      resolve(true);
+    });
+  });
 }
 
 function restart() {
