@@ -534,7 +534,7 @@ async function start(first) {
   const h = now.getHours();
   add(`${h < 12 ? "오전" : "오후"} ${((h + 11) % 12) + 1}:${String(now.getMinutes()).padStart(2, "0")}`, "time");
   add("익명이에요. 연락처는 받지 않아요.", "sys");
-  const aiSys = add("답장은 AI(구글 제미나이)가 써요. 이름·회사명은 빼 주세요.", "sys");
+  const aiSys = add("썰무실 AI 비서가 답해요. 이름과 회사명은 빼 주세요.", "sys");
 
   try {
     const last = JSON.parse(localStorage.getItem("sm_last") || "null");
@@ -566,16 +566,17 @@ function gate(my) {
     setMode("off", "아래 안내에 동의하면 대화를 시작할 수 있어요");
     const c = add(
       `<h2>대화를 시작하기 전에</h2>
-      <p class="g-ai">답장은 <strong>AI(구글 Gemini)</strong>가 써요. 입력한 글은 답장을 만들기 위해 <strong>구글(미국)로 전송</strong>돼요.</p>
+      <p class="g-ai">대화는 <strong>썰무실 AI 비서</strong>와 나눠요. 마지막에 제출한 사연만 <strong>썰무실 기록실</strong>에 남아요.</p>
+      <p class="g-ai">AI 비서가 답장을 만들 때, 입력한 메시지는 <strong>Google(미국)의 Gemini</strong>에 전달돼요.</p>
       <ul class="pnote" aria-label="개인정보 수집·이용 안내">
         <li><b>수집</b> 한 줄 제목 · 분류 · 사연 · 닉네임(선택), 대화 중 입력한 글</li>
         <li><b>목적</b> 사연 검토와 영상 제작, AI 답장 생성</li>
-        <li><b>보관</b> 접수일부터 1년(영상으로 만든 건 공개 기간 동안), 대화 글은 시트에 저장 안 함</li>
+        <li><b>보관</b> 접수일부터 1년(영상으로 만든 건 공개 기간 동안), 대화 글은 썰무실 기록실에 남지 않음</li>
         <li>동의하지 않으면 대화를 시작할 수 없어요 · <a href="privacy.html" target="_blank" rel="noopener">개인정보 처리방침</a></li>
       </ul>
       <label class="pchk"><input type="checkbox" class="privacy"> <span>[필수] 만 14세 이상이며, AI 전송과 개인정보 수집·이용에 동의해요</span></label>
       <p class="perr" role="alert"></p>
-      <button type="button" class="go">동의하고 시작하기</button>`,
+      <button type="button" class="go">동의하고 털어놓기</button>`,
       "card gate"
     );
     const box = c.querySelector("input.privacy"), err = c.querySelector(".perr"), go = c.querySelector(".go");
