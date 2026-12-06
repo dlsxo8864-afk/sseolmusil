@@ -63,11 +63,16 @@ a{color:inherit}
 .card dl{margin:0;display:grid;gap:6px}
 .card dl div{display:flex;gap:10px;font-size:14px}.card dt{width:3.6em;flex:0 0 auto;color:var(--muted)}.card dd{margin:0;font-weight:700;overflow-wrap:anywhere}
 .card dd{min-width:0;flex:1}
+/* 12-06 아스트라 가상 시험: 사연 전문은 카드 전체 폭으로, 높이 제한·안쪽 스크롤 없이(대화 화면만 내리면 끝까지 읽힘) */
+.card .slen{font-weight:600;color:var(--muted)}
+.card .full{margin:10px 0 0;font-size:14px;font-weight:700}
 .full summary{cursor:pointer;list-style:none;color:var(--ink)}
 .full summary::-webkit-details-marker{display:none}
 .full summary::after{content:" ▾";color:var(--muted);font-size:12px}
 .full[open] summary::after{content:" ▴"}
-.full p{margin:8px 0 2px;padding:10px 12px;max-height:13em;overflow-y:auto;background:#151820;border-radius:10px;font-weight:500;font-size:13.5px;line-height:1.6;color:#C9CED8;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere}
+.full p{margin:8px 0 2px;padding:10px 12px;background:#151820;border-radius:10px;font-weight:500;font-size:13.5px;line-height:1.6;color:#C9CED8;white-space:pre-wrap;word-break:keep-all;overflow-wrap:anywhere}
+.sys.warn{color:#FFB4A8}
+.me .b .more{border:0;background:none;padding:0;font:inherit;font-weight:800;color:inherit;text-decoration:underline;cursor:pointer}
 /* v1.1 확인 카드 줄마다 '고치기' */
 .card dl div{align-items:flex-start}
 .card .fix{flex:0 0 auto;margin-left:auto;border:1px solid #3A4050;background:transparent;color:var(--muted);font:600 12px Pretendard,sans-serif;

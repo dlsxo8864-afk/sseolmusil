@@ -4,18 +4,18 @@ const API = LOCAL ? "/api" : "https://script.google.com/macros/s/AKfycby6ZmvzwHK
 const CATS = ["연애·썸", "상사", "동료", "신입·면접", "퇴사·이직", "연봉·승진", "회식·행사", "기타"];
 const EDITABLE = ["title", "cat", "story", "nick"];
 const PLACEHOLDERS = {
-  title: "한 줄로 적어 주세요",
+  title: "한 줄 제목 또는 써 둔 사연",
   cat: "고르거나 적어 주세요",
-  story: "있었던 일을 적어 주세요 (30자 이상)",
-  agree: "고르거나 적어 주세요",
+  story: "있었던 일 (이름·회사명은 빼고)",
+  agree: "고르거나 이어서 적어 주세요",
   nick: "닉네임 (선택)",
   confirm: "고칠 게 있으면 말해 주세요",
 };
 const EDIT_PROMPTS = {
-  title: "새 제목을 한 줄로 적어 주세요.",
+  title: "제목을 고쳐서 보내 주세요. 입력칸에 지금 제목을 넣어 뒀어요.",
   cat: "어느 쪽 이야기로 바꿀까요?",
-  story: "사연을 처음부터 다시 적어 주세요. 지금 적힌 건 바뀌어요.",
-  nick: "새 닉네임을 적어 주세요. 없애려면 건너뛰기를 눌러 주세요.",
+  story: "사연을 고쳐서 보내 주세요. 입력칸에 지금 사연을 넣어 뒀어요(보낸 글로 바뀌어요).",
+  nick: "닉네임을 고쳐서 보내 주세요. 없애려면 건너뛰기를 눌러 주세요.",
 };
 const REACT = ["헉, 진짜요?", "어머…", "와, 그건 못 참죠.", "그런 일이 있었어요?"];
 const REDUCED = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -128,7 +128,7 @@ function botNow(html) {
   logChat("bot", html);
 }
 
-function me(text) {
+function me(text, full = "") {
   const row = document.createElement("div");
   row.className = "row me";
   const r = document.createElement("span");
@@ -138,14 +138,24 @@ function me(text) {
   const b = document.createElement("div");
   b.className = "b";
   b.textContent = text;
+  // 12-06 아스트라 r2: 길게 보낸 글은 줄여 보여 주되 '전체 보기'로 끝까지 확인
+  if (full && full !== text) {
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "more";
+    more.textContent = "전체 보기";
+    more.addEventListener("click", () => { b.textContent = full; });
+    b.append(" ", more);
+  }
   row.append(r, b);
   chat.append(row);
   down();
 }
 
-// 앞선 단추 묶음과 확인 카드를 모두 잠근다
+// 앞선 단추 묶음은 지우고(같은 단추가 위아래로 두 번 보이지 않게 — 12-06 아스트라 가상 시험), 확인 카드는 잠근다
 function lockControls() {
-  chat.querySelectorAll(".chips, .card").forEach((el) => {
+  chat.querySelectorAll(".chips").forEach((el) => el.remove());
+  chat.querySelectorAll(".card").forEach((el) => {
     el.setAttribute("aria-disabled", "true");
     el.querySelectorAll("button").forEach((b) => { b.disabled = true; });
   });
@@ -178,6 +188,7 @@ function setMode(m, ph = "") {
   count.hidden = m !== "story";
   fit();
   upd();
+  down(); // 입력줄 높이가 바뀌어도 마지막 단추가 가리지 않게(12-06 아스트라 r2)
   if (!off && !matchMedia("(pointer: coarse)").matches) say.focus({ preventScroll: true });
 }
 
@@ -190,8 +201,11 @@ function upd() {
   const n = say.value.trim().length;
   send.disabled = mode === "off" || n === 0;
   if (mode === "story") {
-    count.textContent = `${n}자${n < 30 ? " · 30자 이상" : ""}`;
-    count.classList.toggle("warn", n > 0 && n < 30);
+    // 앞서 보낸 조각이 있으면 모두 합친 글자 수로 30자를 센다(서버가 조각을 줄바꿈 하나로 이어 모아 둠 — 답장의 '지금까지 N자'와 같은 셈)
+    const base = editing !== "story" && S.story ? S.story.length : 0;
+    const total = base + (n ? (base ? 1 : 0) + n : 0);
+    count.textContent = `${n}자${base ? ` (모두 ${total}자)` : ""}${total < 30 ? " · 30자 이상" : ""}`;
+    count.classList.toggle("warn", n > 0 && total < 30);
   }
 }
 
@@ -202,9 +216,32 @@ say.addEventListener("keydown", (e) => {
     composer.requestSubmit();
   }
 });
+// 12-06 아스트라 검토: 연락처·메일·주소·'○○ 씨' 같은 이름이 보이면 AI 비서에게 보내기 전에 한 번 묻는다
+const PII = [/01[016789][-.\s]?\d{3,4}[-.\s]?\d{4}/, /0\d{1,2}[-.\s]\d{3,4}[-.\s]\d{4}/, /[\w.+-]+@[\w-]+\.[\w.]+/, /https?:\/\/|www\./i];
+const NOT_NAME = /(아저|아가|날|솜|글|말|맵|마음|불|홀|꽃|볍|발)$/; // 아저씨·날씨·솜씨·글씨처럼 이름이 아닌 말
+function piiHit(t) {
+  if (PII.some((r) => r.test(t))) return true;
+  for (const m of t.matchAll(/([가-힣]{2,4})\s?씨(?![앗름])/g)) if (!NOT_NAME.test(m[1])) return true;
+  return false;
+}
+function piiAsk(text) {
+  const my = run, was = mode;
+  setMode("off");
+  // 12-06 아스트라 r2: 어디로 가는지 밝히고, 고쳐 쓰기를 기본으로 · 예외 허락은 이 한 번만
+  add("이 글에 이름이나 연락처가 있을 수 있어요. 그대로 보내면 지금 AI 비서(Google Gemini)에게 전달돼요. 사람은 ‘옆자리 동료’, 회사는 ‘저희 회사’처럼 바꾸면 좋아요.", "sys warn");
+  chips([{ label: "고쳐 쓰기", main: true }, { label: "그대로 AI 비서에게 보내기", v: true }], (c) => {
+    if (my !== run) return;
+    if (c.v) { setMode(was); sendChat(text); return; }
+    renderStep(calcStep(), my);
+    say.value = text; fit(); upd(); say.focus();
+  });
+}
 composer.addEventListener("submit", (e) => {
   e.preventDefault();
-  if (!send.disabled) sendChat(say.value.trim());
+  if (send.disabled) return;
+  const text = say.value.trim();
+  if (piiHit(text)) { piiAsk(text); return; }
+  sendChat(text);
 });
 
 // ── 대화 흐름 ──
@@ -218,7 +255,9 @@ async function sendChat(raw) {
   lockControls();
   $("restart").hidden = false;
 
-  me(cur === "story" && msg.length > 140 ? `${msg.slice(0, 140)}… (전체 ${msg.length}자)` : msg);
+  me(msg.length > 140 ? `${msg.slice(0, 140)}… (전체 ${msg.length}자)` : msg, msg.length > 140 ? msg : "");
+  // 12-06 아스트라 r3: '고치기'로 연 제목·사연·닉네임은 AI 를 거치지 않고 여기서 바로 바꾼다(고치기 전 실명이 다시 AI 로 가지 않게)
+  if (editing === "title" || editing === "story" || editing === "nick") { await localEdit(msg, my); return; }
   logChat("me", msg);
 
   const typingRow = add(`<div class="b typing" aria-label="입력 중"><i></i><i></i><i></i></div>`, "row");
@@ -244,6 +283,7 @@ async function sendChat(raw) {
 
   if (res && res.ok) {
     markRead();
+    const prevTitle = S.title;
     const reply = typeof res.reply === "string" ? res.reply.trim() : "";
     if (reply) {
       addBotPlain(reply);
@@ -251,6 +291,17 @@ async function sendChat(raw) {
     }
     if (res.slots && typeof res.slots === "object") S = normalizeSlots(res.slots);
     editing = typeof res.editing === "string" && EDITABLE.includes(res.editing) ? res.editing : "";
+    // 12-06 아스트라 검토: AI 가 줄이거나 사연에서 뽑은 제목은 바로 보여 준다(사실과 달라졌으면 끝에서 고치게)
+    if (!prevTitle && S.title && S.title !== msg.replace(/\s+/g, " ").trim()) {
+      add(`제목 「${esc(S.title)}」 · 마지막 확인 카드에서 고칠 수 있어요.`, "sys");
+    }
+    // 위기 발화: 접수 질문·단추를 멈추고 도움 안내만 — 원할 때 이어서 쓰기
+    if (res.unsafe === true) {
+      const step = res.step || calcStep();
+      chips([{ label: "사연 이어서 쓰기", main: true }], () => renderStep(step, my));
+      setMode("off", "아래 단추를 누르면 이어서 쓸 수 있어요");
+      return;
+    }
     renderStep(res.step || calcStep(), my);
     return;
   }
@@ -258,39 +309,125 @@ async function sendChat(raw) {
   await fallback(msg, my);
 }
 
-// 서버 실패·오프라인 시 v1.0 정해 둔 흐름으로 처리
+// '고치기' 값 바꾸기 — 서버(apply_ 고치는 칸)와 같은 검사. 틀리면 방금 쓴 글을 입력칸에 되돌려 둔다
+async function localEdit(msg, my) {
+  const f = editing, one = msg.replace(/\s+/g, " ").trim();
+  await sleep(350);
+  if (my !== run) return;
+  markRead();
+  let bad = "";
+  if (f === "title") {
+    if (one.length < 2 || one.length > 40) bad = `제목은 2~40자로 적어 주세요. 지금 ${one.length}자예요.`;
+    else S.title = one;
+  } else if (f === "story") {
+    if (msg.length < 30) bad = `사연은 30자 이상 적어 주세요. 지금 ${msg.length}자예요. 앞에 적힌 사연은 그대로 있어요.`;
+    else if (msg.length > 2000) bad = "사연은 2000자까지예요. 조금 줄여 주세요.";
+    else S.story = msg;
+  } else if (one.length > 20) bad = `닉네임은 20자까지예요. 지금 ${one.length}자예요.`;
+  else { S.nick = one; S.nickDone = true; }
+  if (bad) {
+    botNow(bad);
+    renderStep(f, my);
+    say.value = msg; fit(); upd(); down();
+    return;
+  }
+  editing = "";
+  history.length = 0; // 고치기 전 글이 이후 대화에 실려 AI 로 가지 않게
+  botNow(`${{ title: "제목을", story: "사연을", nick: "닉네임을" }[f]} 바꿨어요. 아래에서 확인하고 보내 주세요.`);
+  renderStep(calcStep(), my);
+}
+
+// 서버 실패·오프라인 시 — 온라인 규칙(apps-script apply_)과 같은 셈으로 처리
+// (12-06 아스트라 r2·r3: 연결이 끊겨도 30자 전 조각을 모으고, 사연을 덮어쓰지 않고, 동의 단계의 이어 쓰기·예/아니요·위기 글을 가린다)
+const yesno = (msg) => {
+  const t = msg.replace(/\s+/g, " ").trim();
+  if (t.length > 15) return "";
+  if (/아니|싫|안 ?돼|안 ?할|그만|아직은|됐어요|됐습니다/.test(t)) return "no";
+  if (/^(네|넵|예|응|ㅇㅇ|좋아요|좋습니다|그래요|괜찮아요|써도 ?돼|써 ?주세요|동의)/.test(t)) return "yes";
+  return "";
+};
+const contin = (t) => !/[?？]$/.test(t.trim()) && !yesno(t) && t.replace(/[ㄱ-ㅎㅏ-ㅣ.,!~…\s]/g, "").length >= 2;
+const CRISIS = /죽고 ?싶|자살|극단적|목숨을|자해|살기 ?싫|사라지고 ?싶|폭행|협박|스토킹/;
 async function fallback(msg, my) {
   const cur = calcStep();
+  const one = msg.replace(/\s+/g, " ").trim();
+  // AI 가 답하지 못할 때도 위기 글이면 접수 질문을 멈추고 도움 안내만
+  if (CRISIS.test(msg)) {
+    botNow("말해 주셔서 고마워요. 많이 힘드시면 자살예방상담전화 109(24시간)에, 누군가 다칠 위험이 있으면 112나 119에 바로 알려 주세요. 사연은 마음이 괜찮을 때 이어서 써도 돼요.");
+    chips([{ label: "사연 이어서 쓰기", main: true }], () => renderStep(cur, my));
+    setMode("off", "아래 단추를 누르면 이어서 쓸 수 있어요");
+    return;
+  }
+  if (cur === "agree" && yesno(msg)) {
+    if (yesno(msg) === "no") {
+      S.agree = false;
+      botNow("괜찮아요. 사연은 썰무실 기록실에 접수되지 않았어요.\n마음이 바뀌면 언제든 다시 들러 주세요.");
+      renderStep("declined", my);
+      return;
+    }
+    S.agree = true;
+    if (calcStep() === "nick") botNow("닉네임을 남기시겠어요? (선택)");
+    else botNow("이렇게 보낼게요.");
+    renderStep(calcStep(), my);
+    return;
+  }
   if (cur === "title") {
-    if (msg.length < 2) {
+    if (one.length < 2) {
       botNow("조금만 더 적어 주세요. 한 줄이면 돼요.");
       renderStep(calcStep(), my);
       return;
     }
-    S.title = msg.replace(/\s+/g, " ");
+    if (one.length <= 40) S.title = one;
+    else if (editing === "title") {
+      botNow("제목은 40자까지예요. 조금 줄여 주세요.");
+      renderStep("title", my);
+      return;
+    } else {
+      // 긴 첫 글: 첫 문장을 제목으로(40자 안), 60자 이상이면 글 전체를 사연으로
+      const head = (one.match(/^.*?[.!?](\s|$)/) || [one])[0].trim();
+      S.title = head.length <= 40 ? head : head.slice(0, 39) + "…";
+      if (msg.length >= 60) S.story = msg.slice(0, 2000);
+      add(`제목 「${esc(S.title)}」 · 마지막 확인 카드에서 고칠 수 있어요.`, "sys");
+    }
+    const wasEdit = editing === "title";
     editing = "";
     const next = calcStep();
-    if (next === "cat") {
-      botNow(`${REACT[Math.floor(Math.random() * REACT.length)]} 어느 쪽 이야기예요?`);
-    } else if (next === "confirm") {
-      botNow("이렇게 보낼게요.");
-    }
+    if (wasEdit) botNow("제목을 바꿨어요. 아래에서 확인하고 보내 주세요.");
+    else if (next === "cat") botNow(`${REACT[Math.floor(Math.random() * REACT.length)]} 어느 쪽 이야기예요?`);
+    else if (next === "confirm") botNow("이렇게 보낼게요.");
     renderStep(next, my);
     return;
   }
 
   if (cur === "story") {
-    if (msg.length < 30) {
-      botNow(`조금만 더 들려주세요. 지금 ${msg.length}자예요 (30자 이상).`);
+    if (editing === "story") {
+      if (msg.length < 30) {
+        botNow(`사연은 30자 이상 적어 주세요. 지금 ${msg.length}자예요. 앞에 적힌 사연은 그대로 있어요.`);
+        renderStep("story", my);
+        return;
+      }
+      S.story = msg.slice(0, 2000);
+      editing = "";
+      botNow("사연을 바꿨어요. 아래에서 확인하고 보내 주세요.");
+      renderStep(calcStep(), my);
+      return;
+    }
+    const acc = S.story ? `${S.story}\n${msg}` : msg;
+    if (acc.length > 2000) {
+      botNow("사연은 2000자까지예요. 조금 줄여서 다시 보내 주세요.");
       renderStep("story", my);
       return;
     }
-    S.story = msg;
-    editing = "";
+    S.story = acc;
+    if (acc.length < 30) {
+      botNow(`지금까지 ${acc.length}자예요. 조금만 더 들려주세요 (30자 이상).`);
+      renderStep("story", my);
+      return;
+    }
     const next = calcStep();
     if (next === "agree") {
       botNow("끝까지 읽었어요.");
-      if (!await bot("영상으로 만들 땐 <strong>사람과 회사를 알아볼 수 없게 바꿔서</strong> 각색해요.\n이 사연, 썰무실 영상에 써도 될까요?", my)) return;
+      if (!await bot("영상으로 만들 땐 <strong>사람과 회사를 알아볼 수 없게 바꿔서</strong> 각색해요.\n이 사연, 썰무실 영상과 홍보에 대가 없이 써도 될까요?", my)) return;
     } else if (next === "confirm") {
       botNow("이렇게 보낼게요.");
     }
@@ -299,12 +436,21 @@ async function fallback(msg, my) {
   }
 
   if (cur === "nick") {
-    S.nick = msg.slice(0, 20);
+    S.nick = one.slice(0, 20);
     S.nickDone = true;
+    const wasEdit = editing === "nick";
     editing = "";
     const next = calcStep();
-    if (next === "confirm") botNow("이렇게 보낼게요.");
+    if (wasEdit) botNow("닉네임을 바꿨어요. 아래에서 확인하고 보내 주세요.");
+    else if (next === "confirm") botNow("이렇게 보낼게요.");
     renderStep(next, my);
+    return;
+  }
+
+  if (cur === "agree" && contin(msg) && `${S.story}\n${msg}`.length <= 2000) {
+    S.story = `${S.story}\n${msg}`;
+    botNow(`이어서 받았어요 (모두 ${S.story.length}자).`);
+    renderStep("agree", my);
     return;
   }
 
@@ -328,8 +474,12 @@ async function pickCat(label, my) {
   logChat("me", label);
   const next = calcStep();
   if (next === "story") {
-    if (!await bot("무슨 일이 있었는지 들려주세요.\n언제, 누가, 어떻게 — 편하게 적으면 돼요.", my)) return;
+    if (!await bot("무슨 일이 있었는지 들려주세요.\n언제, 누가, 어떻게 — 편하게 적으면 돼요. 여러 번 나눠 보내도 이어 붙여 둘게요.", my)) return;
     if (!await bot("<strong>이름·회사 이름·연락처는 빼고</strong> 적어 주세요.", my)) return;
+  } else if (next === "agree") {
+    // 처음 보낸 긴 글(60자 이상)이 사연으로 들어간 경우 — 말없이 동의 단추만 띄우지 않게(12-06 아스트라 검토)
+    if (!await bot("처음 보내 주신 글을 사연으로 받았어요. 더 적을 게 있으면 이어서 보내 주세요.", my)) return;
+    if (!await bot("영상으로 만들 땐 <strong>사람과 회사를 알아볼 수 없게 바꿔서</strong> 각색해요.\n이 사연, 썰무실 영상과 홍보에 대가 없이 써도 될까요?", my)) return;
   } else if (next === "confirm") {
     if (!await bot("이렇게 보낼게요.", my)) return;
   }
@@ -343,7 +493,7 @@ async function pickAgree(choice, my) {
   logChat("me", choice.label);
   if (!choice.v) {
     S.agree = false;
-    if (!await bot("괜찮아요. 적어 주신 건 보내지 않았어요.\n마음이 바뀌면 언제든 다시 들러 주세요.", my)) return;
+    if (!await bot("괜찮아요. 사연은 썰무실 기록실에 접수되지 않았어요.\n마음이 바뀌면 언제든 다시 들러 주세요.", my)) return;
     renderStep("declined", my);
     return;
   }
@@ -406,12 +556,15 @@ function renderStep(step, my) {
 // ── 확인 카드·고치기·제출 ──
 function renderCard(my) {
   lockControls();
+  // 12-06 아스트라 검토: 고친 뒤엔 새 카드 하나만(예전 제목이 남은 잠긴 카드와 헷갈리지 않게) · 사연 전문은 카드 전체 폭으로 펼침
+  chat.querySelectorAll(".card:not(.gate)").forEach((el) => el.remove());
   const c = add(
     `<h2>보낼 내용</h2><dl>
     <div><dt>제목</dt><dd>${esc(S.title)}</dd><button type="button" class="fix" data-k="title">고치기</button></div>
     <div><dt>분류</dt><dd>${esc(S.cat)}</dd><button type="button" class="fix" data-k="cat">고치기</button></div>
-    <div><dt>사연</dt><dd><details class="full"><summary>사연 보기 · ${S.story.length}자</summary><p>${esc(S.story)}</p></details></dd><button type="button" class="fix" data-k="story">고치기</button></div>
+    <div><dt>사연</dt><dd class="slen">${S.story.length}자 · 아래에서 전문 보기</dd><button type="button" class="fix" data-k="story">고치기</button></div>
     <div><dt>닉네임</dt><dd>${esc(S.nick || "익명")}</dd><button type="button" class="fix" data-k="nick">고치기</button></div></dl>
+    <details class="full"><summary>사연 전문 보기 · ${S.story.length}자</summary><p>${esc(S.story)}</p></details>
     <div class="consent">
       <p class="use">사연은 대가 없이, 사람·회사를 알아볼 수 없게 각색해 썰무실 영상과 홍보에 쓰일 수 있어요. 본인이 겪었거나 들은 이야기만 보내 주세요. 영상 공개 전에는 쓰지 말라고 요청할 수 있어요. · <a href="privacy.html" target="_blank" rel="noopener">개인정보 처리방침</a></p>
     </div>
@@ -438,6 +591,8 @@ async function startEdit(field, my) {
   editing = field;
   if (!await bot(EDIT_PROMPTS[field], my)) return;
   renderStep(field, my);
+  // 12-06 아스트라 r2: 이름·회사명만 고치려는데 빈 칸이면 전부 다시 쳐야 함 → 지금 값을 입력칸에 채워 둔다
+  if (field !== "cat" && S[field]) { say.value = S[field]; fit(); upd(); down(); }
 }
 
 async function submit(btn, card, my) {
@@ -477,7 +632,8 @@ async function submit(btn, card, my) {
         cat: S.cat,
         time: `${when.getFullYear()}.${z(when.getMonth() + 1)}.${z(when.getDate())} ${z(when.getHours())}:${z(when.getMinutes())}`,
       };
-      localStorage.setItem("sm_last", JSON.stringify(rec));
+      // 12-06 아스트라 검토: 같은 기기를 다른 사람이 볼 수 있으니 제목·분류는 남기지 않고 번호·시각만
+      localStorage.setItem("sm_last", JSON.stringify({ no: rec.no, time: rec.time }));
       markRead();
       add(
         `<span class="lan" aria-hidden="true"></span><div class="k">SSEOL OFFICE · 출입증</div><div class="n">No. <i>${esc(pad(d.no))}</i></div>
@@ -504,19 +660,26 @@ async function submit(btn, card, my) {
       card.querySelectorAll(".fix").forEach((b) => { b.disabled = false; });
       await bot("잠깐 쉬었다가 다시 보내 주세요. (한 기기에서 10분에 3건까지)", my);
       if (my === run) setMode("confirm");
-    } else {
+    } else if (d.error === "invalid" && EDITABLE.includes(d.field)) {
+      // 12-06 아스트라 검토: 틀린 칸만 다시 연다(처음부터 다시 쓰게 하지 않음)
       card.setAttribute("aria-disabled", "true");
-      btn.textContent = "보내지 못했어요";
-      if (await bot("앗, 적은 내용에 문제가 있어요. 처음부터 다시 해 볼까요?", my)) {
-        chips([{ label: "처음부터 다시" }], () => restart());
-      }
+      btn.textContent = "고칠 곳이 있어요";
+      const why = { title: "제목은 2~40자로 적어 주세요.", cat: "분류를 다시 골라 주세요.", story: "사연은 30~2000자로 적어 주세요.", nick: "닉네임은 20자까지예요." }[d.field];
+      if (await bot(why, my)) startEdit(d.field, my);
+    } else {
+      // 까닭을 알 수 없는 실패 — 적은 내용은 그대로 두고 다시 보낼 수 있게
+      btn.disabled = false;
+      btn.textContent = "다시 보내기";
+      card.querySelectorAll(".fix").forEach((b) => { b.disabled = false; });
+      await bot("앗, 접수가 됐는지 확인하지 못했어요. 적은 내용은 그대로 있어요. ‘다시 보내기’를 눌러 주세요.", my, true);
+      if (my === run) setMode("confirm");
     }
   } catch {
     if (my !== run) return;
     btn.disabled = false;
     btn.textContent = "다시 보내기";
     card.querySelectorAll(".fix").forEach((b) => { b.disabled = false; });
-    await bot("앗, 전송이 안 됐어요. 인터넷 연결을 확인하고 '다시 보내기'를 눌러 주세요.", my, true);
+    await bot("접수 결과를 확인하지 못했어요. 적은 내용은 그대로 있어요. 연결을 확인한 뒤 ‘다시 보내기’를 눌러 주세요.", my, true);
     if (my === run) setMode("confirm");
   }
 }
@@ -538,7 +701,10 @@ async function start(first) {
 
   try {
     const last = JSON.parse(localStorage.getItem("sm_last") || "null");
-    if (last && last.no) add(`지난번에 보낸 사연 No. ${esc(pad(last.no))} · 「${esc(last.title)}」 잘 받았어요.`, "sys");
+    if (last && last.no) {
+      if (last.title || last.cat) localStorage.setItem("sm_last", JSON.stringify({ no: last.no, time: last.time || "" })); // 예전에 남긴 제목은 지움
+      add(`지난번에 보낸 사연 No. ${esc(pad(last.no))} 잘 받았어요.`, "sys");
+    }
   } catch {}
 
   if (first) {
@@ -556,7 +722,7 @@ async function start(first) {
 
   if (!consented && !await gate(my)) return;
   if (!await bot("회사에선 말 못 한 썰, 여기선 말해도 돼요.", my)) return;
-  if (!await bot("어떤 일이었는지 <strong>한 줄로</strong> 먼저 들려주세요.\n예) 퇴근 5분 전에 팀장님이 회의를 잡았어요", my)) return;
+  if (!await bot("사연 제목을 <strong>한 줄로</strong> 적어 주세요. 써 둔 사연이 있으면 통째로 붙여 넣어도 돼요.\n예) 퇴근 5분 전에 팀장님이 회의를 잡았어요", my)) return;
   renderStep("title", my);
 }
 
