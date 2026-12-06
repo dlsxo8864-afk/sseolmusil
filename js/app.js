@@ -408,6 +408,17 @@ function renderCard(my) {
     <div><dt>분류</dt><dd>${esc(S.cat)}</dd><button type="button" class="fix" data-k="cat">고치기</button></div>
     <div><dt>사연</dt><dd><details class="full"><summary>사연 보기 · ${S.story.length}자</summary><p>${esc(S.story)}</p></details></dd><button type="button" class="fix" data-k="story">고치기</button></div>
     <div><dt>닉네임</dt><dd>${esc(S.nick || "익명")}</dd><button type="button" class="fix" data-k="nick">고치기</button></div></dl>
+    <div class="consent">
+      <p class="use">사연은 대가 없이, 사람·회사를 알아볼 수 없게 각색해 썰무실 영상과 홍보에 쓰일 수 있어요. 본인이 겪었거나 들은 이야기만 보내 주세요. 영상 공개 전에는 쓰지 말라고 요청할 수 있어요.</p>
+      <ul class="pnote" aria-label="개인정보 수집·이용 안내">
+        <li><b>수집</b> 한 줄 제목 · 분류 · 사연 · 닉네임(선택)</li>
+        <li><b>목적</b> 사연 검토와 영상 제작</li>
+        <li><b>보관</b> 접수일부터 1년(영상으로 만든 건 공개 기간 동안)</li>
+        <li>동의하지 않으면 보낼 수 없어요 · <a href="privacy.html" target="_blank" rel="noopener">개인정보 처리방침</a></li>
+      </ul>
+      <label class="pchk"><input type="checkbox" class="privacy"> <span>[필수] 만 14세 이상이며, 개인정보 수집·이용에 동의해요</span></label>
+      <p class="perr" role="alert"></p>
+    </div>
     <button type="button" class="go">보내기</button>`,
     "card"
   );
@@ -434,6 +445,14 @@ async function startEdit(field, my) {
 }
 
 async function submit(btn, card, my) {
+  // 12-06 법 점검: 개인정보 수집·이용 동의(만 14세 이상)를 각색 동의와 따로 받음
+  const pbox = card.querySelector("input.privacy"), perr = card.querySelector(".perr");
+  if (pbox && !pbox.checked) {
+    if (perr) perr.textContent = "개인정보 수집·이용 동의(만 14세 이상) 칸에 표시해 주세요.";
+    pbox.focus();
+    return;
+  }
+  if (perr) perr.textContent = "";
   setMode("off");
   btn.disabled = true;
   btn.textContent = "보내는 중…";
@@ -451,9 +470,9 @@ async function submit(btn, card, my) {
       story: S.story,
       nick: S.nick || "",
       agree: true,
+      privacy: true,
       hp: $("hp").value,
       cid,
-      ua: navigator.userAgent.slice(0, 60),
     });
     if (my !== run) return;
     if (d.ok) {

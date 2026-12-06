@@ -116,3 +116,15 @@ a{color:inherit}
   .typing i{animation:none;opacity:.7}
   .chat{scroll-behavior:auto}
 }
+
+/* 12-06 법 점검: 확인 카드 안 개인정보 수집·이용 안내와 필수 동의(각색 동의와 따로) */
+.card .consent{margin-top:12px;padding-top:10px;border-top:1px dashed #3A4050}
+.card .consent .use{margin:0 0 8px;font-size:12.5px;color:var(--muted);line-height:1.55}
+.card .pnote{list-style:none;margin:0;padding:8px 10px;border:1px solid #2F3542;border-radius:10px;background:#161A22;font-size:12px;line-height:1.6;color:var(--muted)}
+.card .pnote b{display:inline-block;min-width:2.6em;color:var(--ink)}
+.card .pnote a{color:var(--yellow)}
+.card .pchk{display:flex;gap:8px;align-items:flex-start;margin-top:10px;font-size:13.5px;font-weight:700;cursor:pointer}
+.card .pchk input{width:18px;height:18px;margin:1px 0 0;accent-color:var(--yellow);flex:0 0 auto}
+.card .perr{margin:6px 0 0;font-size:12.5px;font-weight:700;color:#FF8A7E}
+.card .perr:empty{display:none}
+.foot a{color:inherit}
