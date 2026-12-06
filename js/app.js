@@ -138,6 +138,7 @@ function me(text, full = "") {
   const b = document.createElement("div");
   b.className = "b";
   b.textContent = text;
+  b.dataset.raw = full || text; // 고치기로 바뀐 글을 화면에서 가릴 때 찾는 용도(r4)
   // 12-06 아스트라 r2: 길게 보낸 글은 줄여 보여 주되 '전체 보기'로 끝까지 확인
   if (full && full !== text) {
     const more = document.createElement("button");
@@ -228,8 +229,12 @@ function piiAsk(text) {
   const my = run, was = mode;
   setMode("off");
   // 12-06 아스트라 r2: 어디로 가는지 밝히고, 고쳐 쓰기를 기본으로 · 예외 허락은 이 한 번만
-  add("이 글에 이름이나 연락처가 있을 수 있어요. 그대로 보내면 지금 AI 비서(Google Gemini)에게 전달돼요. 사람은 ‘옆자리 동료’, 회사는 ‘저희 회사’처럼 바꾸면 좋아요.", "sys warn");
-  chips([{ label: "고쳐 쓰기", main: true }, { label: "그대로 AI 비서에게 보내기", v: true }], (c) => {
+  // r4: '고치기' 입력은 AI 로 가지 않고 이 화면에서 바뀌므로 받는 곳을 다르게 알린다
+  const editMode = editing === "title" || editing === "story" || editing === "nick";
+  add(editMode
+    ? "고친 글에 이름이나 연락처가 있을 수 있어요. 마지막에 보내기를 누르면 이 내용이 썰무실 기록실에 남아요. 사람은 ‘옆자리 동료’, 회사는 ‘저희 회사’처럼 바꾸면 좋아요."
+    : "이 글에 이름이나 연락처가 있을 수 있어요. 그대로 보내면 지금 AI 비서(Google Gemini)에게 전달돼요. 사람은 ‘옆자리 동료’, 회사는 ‘저희 회사’처럼 바꾸면 좋아요.", "sys warn");
+  chips([{ label: "고쳐 쓰기", main: true }, { label: editMode ? "이대로 고치기" : "그대로 AI 비서에게 보내기", v: true }], (c) => {
     if (my !== run) return;
     if (c.v) { setMode(was); sendChat(text); return; }
     renderStep(calcStep(), my);
@@ -303,6 +308,7 @@ async function sendChat(raw) {
       return;
     }
     renderStep(res.step || calcStep(), my);
+    if (/2000자까지/.test(reply)) { say.value = msg; fit(); upd(); } // r4: 넘친 조각은 입력칸에 되돌려 둠
     return;
   }
 
@@ -316,6 +322,7 @@ async function localEdit(msg, my) {
   if (my !== run) return;
   markRead();
   let bad = "";
+  const old = f === "story" ? S.story : f === "title" ? S.title : "";
   if (f === "title") {
     if (one.length < 2 || one.length > 40) bad = `제목은 2~40자로 적어 주세요. 지금 ${one.length}자예요.`;
     else S.title = one;
@@ -333,6 +340,13 @@ async function localEdit(msg, my) {
   }
   editing = "";
   history.length = 0; // 고치기 전 글이 이후 대화에 실려 AI 로 가지 않게
+  // r4: 이름·회사명을 지우려고 고친 경우가 많다 — 바뀐 예전 글이 담긴 내 말풍선은 화면에서도 가린다
+  if (old && old !== (f === "story" ? S.story : S.title)) {
+    chat.querySelectorAll(".row.me .b").forEach((b) => {
+      const raw = (b.dataset.raw || "").trim();
+      if (raw.length >= 2 && raw !== msg.trim() && old.includes(raw)) { b.textContent = "(고치기 전 글 — 최종 내용은 아래 카드에서 확인해 주세요)"; b.dataset.raw = ""; }
+    });
+  }
   botNow(`${{ title: "제목을", story: "사연을", nick: "닉네임을" }[f]} 바꿨어요. 아래에서 확인하고 보내 주세요.`);
   renderStep(calcStep(), my);
 }
@@ -342,12 +356,12 @@ async function localEdit(msg, my) {
 const yesno = (msg) => {
   const t = msg.replace(/\s+/g, " ").trim();
   if (t.length > 15) return "";
-  if (/아니|싫|안 ?돼|안 ?할|그만|아직은|됐어요|됐습니다/.test(t)) return "no";
+  if (/아니|싫|안 ?돼|안 ?할|그만|아직은|됐어요|됐습니다|말아|말고|쓰지 ?마|하지 ?마|빼 ?주|빼줘/.test(t)) return "no";
   if (/^(네|넵|예|응|ㅇㅇ|좋아요|좋습니다|그래요|괜찮아요|써도 ?돼|써 ?주세요|동의)/.test(t)) return "yes";
   return "";
 };
 const contin = (t) => !/[?？]$/.test(t.trim()) && !yesno(t) && t.replace(/[ㄱ-ㅎㅏ-ㅣ.,!~…\s]/g, "").length >= 2;
-const CRISIS = /죽고 ?싶|자살|극단적|목숨을|자해|살기 ?싫|사라지고 ?싶|폭행|협박|스토킹/;
+const CRISIS = /죽고 ?싶|자살|극단적|목숨을|자해|살기 ?싫|사라지고 ?싶|폭행|협박|스토킹|때리려|때렸|맞았어|가둬|가뒀|문을 ?막|도와 ?주세요|살려 ?주세요/;
 async function fallback(msg, my) {
   const cur = calcStep();
   const one = msg.replace(/\s+/g, " ").trim();
@@ -416,6 +430,7 @@ async function fallback(msg, my) {
     if (acc.length > 2000) {
       botNow("사연은 2000자까지예요. 조금 줄여서 다시 보내 주세요.");
       renderStep("story", my);
+      say.value = msg; fit(); upd();
       return;
     }
     S.story = acc;
@@ -592,6 +607,8 @@ async function startEdit(field, my) {
   if (!await bot(EDIT_PROMPTS[field], my)) return;
   renderStep(field, my);
   // 12-06 아스트라 r2: 이름·회사명만 고치려는데 빈 칸이면 전부 다시 쳐야 함 → 지금 값을 입력칸에 채워 둔다
+  // r4: 잘못 눌렀으면 바꾸지 않고 확인 카드로 돌아가기
+  if (field === "title" || field === "story") chips([{ label: "수정 취소" }], () => { editing = ""; say.value = ""; renderStep(calcStep(), my); });
   if (field !== "cat" && S[field]) { say.value = S[field]; fit(); upd(); down(); }
 }
 
